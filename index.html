@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Herramienta de Mentoría Financiera - Emprende Pro ✨</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel para JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- html2pdf.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; color: #1f2937; }
+        .tab-active { border-bottom: 3px solid #4f46e5; color: #4f46e5; font-weight: 700; }
+        .input-standard { width: 100%; padding: 0.5rem; border: 1px solid #d1d5db; border-radius: 0.5rem; font-size: 0.875rem; transition: all 0.2s; }
+        .input-standard:focus { border-color: #6366f1; outline: none; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2); }
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        @media print { .no-print { display: none !important; } }
+        .diagnostic-box { border-left: 4px solid #4f46e5; background-color: #f5f3ff; }
+        .thermometer-gradient { background: linear-gradient(to right, #10b981, #f59e0b, #ef4444); }
+        .ai-glow { box-shadow: 0 0 15px rgba(99, 102, 241, 0.4); border: 1px solid rgba(99, 102, 241, 0.3); }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useEffect } = React;
+
+        // --- GEMINI API INTEGRATION ---
+        const apiKey = ""; 
+        
+        const callGemini = async (prompt, systemInstruction = "Eres un consultor financiero experto para emprendedores.") => {
+            const maxRetries = 5;
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: prompt }] }],
+                            systemInstruction: { parts: [{ text: systemInstruction }] }
+                        })
+                    });
+                    if (!response.ok) throw new Error('API Error');
+                    const result = await response.json();
+                    return result.candidates?.[0]?.content?.parts?.[0]?.text || "No se pudo generar el análisis.";
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                }
+            }
+        };
+
+        const Icons = {
+            Plus: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path></svg>,
+            Trash: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>,
+            Alert: () => <svg className="w-5 h-5 text-red-500" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1-1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd"></path></svg>,
+            Info: () => <svg className="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>,
+            Target: () => <svg className="w-5 h-5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>,
+            Sparkles: () => <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M5 2a1 1 0 011 1v1h1a1 1 0 010 2H6v1a1 1 0 01-2 0V6H3a1 1 0 010-2h1V3a1 1 0 011-1zm12 8a1 1 0 011 1v1h1a1 1 0 110 2h-1v1a1 1 0 11-2 0v-1h-1a1 1 0 110-2h1v-1a1 1 0 011-1zM11 2a1 1 0 00-1 1v1H9a1 1 0 000 2h1v1a1 1 0 102 0V6h1a1 1 0 100-2h-1V3a1 1 0 00-1-1z"></path></svg>
+        };
+
+        const STAGES = [
+            { id: 1, name: "Descubrimiento", reto: "El emprendimiento aún no tiene claridad sobre cómo genera ingresos, cuáles son sus costos básicos ni si el precio propuesto tiene sentido frente al mercado. Existe confusión entre idea, venta y ganancia." },
+            { id: 2, name: "Nacimiento", reto: "El emprendimiento ya empezó a vender o probar su oferta, pero no separa costos del negocio y gastos personales, por lo que no sabe si realmente está ganando." },
+            { id: 3, name: "Despegue", reto: "El negocio tiene movimiento comercial, pero no identifica con precisión qué productos o servicios son realmente rentables." },
+            { id: 4, name: "Madurez", reto: "Enfoque en ordenar la estructura financiera, revisar costos, mejorar márgenes y optimizar decisiones de precio para sostenibilidad." },
+            { id: 5, name: "Crecimiento", reto: "Identificar potencial de escalamiento, priorizar fuentes de ingreso de alto impacto y optimizar costos para sostener el crecimiento acelerado." }
+        ];
+
+        // --- COMPONENTE: Módulo de Mentoría Básica (Etapas 1-3) ---
+        const BasicMentoringModule = ({ data, updateData, currentStage }) => {
+            const [beMode, setBeMode] = useState('single');
+            const [aiDiagnosis, setAiDiagnosis] = useState("");
+            const [isAiLoading, setIsAiLoading] = useState(false);
+
+            // Cálculos de Costos
+            const totalFixed = useMemo(() => 
+                data.costs.filter(c => c.type === 'fixed').reduce((sum, c) => sum + (parseFloat(c.value) || 0), 0)
+            , [data.costs]);
+
+            const unitVarCost = useMemo(() => {
+                const varItems = data.costs.filter(c => c.type === 'variable');
+                return varItems.reduce((sum, c) => sum + (parseFloat(c.value) || 0), 0);
+            }, [data.costs]);
+
+            const minHealthyPrice = useMemo(() => {
+                const estUnits = parseFloat(data.pricing.estUnits) || 1;
+                const margin = parseFloat(data.pricing.targetMargin) || 0;
+                const costBase = unitVarCost + (totalFixed / estUnits);
+                return margin < 100 ? costBase / (1 - (margin / 100)) : 0;
+            }, [unitVarCost, totalFixed, data.pricing]);
+
+            const priceDiff = (parseFloat(data.pricing.currentPrice) || 0) - minHealthyPrice;
+
+            const breakEvenUnits = useMemo(() => {
+                const price = parseFloat(data.pricing.currentPrice) || 1;
+                const marginContrib = price - unitVarCost;
+                return marginContrib > 0 ? Math.ceil(totalFixed / marginContrib) : 0;
+            }, [totalFixed, unitVarCost, data.pricing.currentPrice]);
+
+            const multiProductBEP = useMemo(() => {
+                const weightedMargin = data.products.reduce((sum, p) => {
+                    const margin = (parseFloat(p.price) || 0) - (parseFloat(p.varCost) || 0);
+                    const weight = (parseFloat(p.participation) || 0) / 100;
+                    return sum + (margin * weight);
+                }, 0);
+                const totalUnits = weightedMargin > 0 ? Math.ceil(totalFixed / weightedMargin) : 0;
+                const minRevenue = data.products.reduce((sum, p) => {
+                    const weight = (parseFloat(p.participation) || 0) / 100;
+                    return sum + ((parseFloat(p.price) || 0) * (totalUnits * weight));
+                }, 0);
+                return { units: totalUnits, revenue: minRevenue };
+            }, [data.products, totalFixed]);
+
+            const generateAiDiagnosis = async () => {
+                setIsAiLoading(true);
+                const prompt = `Analiza este escenario financiero de un emprendedor en etapa de ${currentStage.name}.
+                Datos: Costos fijos mensuales $${totalFixed}, Costo variable unitario $${unitVarCost}, Precio actual $${data.pricing.currentPrice}, Unidades estimadas ${data.pricing.estUnits}, Punto de equilibrio ${breakEvenUnits}.
+                Da un diagnóstico breve y consejos.`;
+                try {
+                    const text = await callGemini(prompt);
+                    setAiDiagnosis(text);
+                } catch (e) {
+                    setAiDiagnosis("Error al conectar con la IA.");
+                } finally {
+                    setIsAiLoading(false);
+                }
+            };
+
+            const addCost = () => updateData({ ...data, costs: [...data.costs, { id: Date.now(), name: '', type: 'fixed', value: 0, frequency: 'Mensual', obs: '' }] });
+            const removeCost = (id) => updateData({ ...data, costs: data.costs.filter(c => c.id !== id) });
+            const updateCost = (id, field, val) => updateData({ ...data, costs: data.costs.map(c => c.id === id ? { ...c, [field]: val } : c) });
+            const addProduct = () => updateData({ ...data, products: [...data.products, { id: Date.now(), name: '', price: 0, varCost: 0, participation: 0 }] });
+            const removeProduct = (id) => updateData({ ...data, products: data.products.filter(p => p.id !== id) });
+            const updateProduct = (id, field, val) => updateData({ ...data, products: data.products.map(p => p.id === id ? { ...p, [field]: val } : p) });
+
+            return (
+                <div className="space-y-10 animate-in fade-in duration-500">
+                    <div className="diagnostic-box p-6 rounded-2xl shadow-sm flex flex-col md:flex-row gap-6 items-start ai-glow bg-white">
+                        <div className="bg-indigo-100 p-3 rounded-xl"><Icons.Info /></div>
+                        <div className="flex-1">
+                            <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">Diagnóstico Inteligente ✨</h4>
+                            <p className="text-indigo-900 text-sm mb-4">{currentStage.reto}</p>
+                            {aiDiagnosis ? (
+                                <div className="bg-indigo-50 p-4 rounded-xl text-indigo-800 text-sm italic border border-indigo-100">{aiDiagnosis}</div>
+                            ) : (
+                                <button onClick={generateAiDiagnosis} disabled={isAiLoading} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-indigo-700">
+                                    {isAiLoading ? "Analizando..." : "Generar Diagnóstico Estratégico ✨"}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
+                    <section className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                        <div className="bg-slate-50 p-4 border-b border-gray-200 flex justify-between items-center">
+                            <h3 className="font-bold text-slate-800 uppercase text-xs">1. Estructura de Costos Simples</h3>
+                            <button onClick={addCost} className="text-[10px] bg-indigo-600 text-white px-3 py-1 rounded-lg font-bold uppercase no-print">+ Agregar Costo</button>
+                        </div>
+                        <div className="p-4 overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead className="text-slate-500 uppercase text-[10px] font-bold">
+                                    <tr><th className="px-2 py-3 text-left">Nombre</th><th className="px-2 py-3 text-left">Tipo</th><th className="px-2 py-3 text-right">Valor ($)</th><th className="px-2 py-3 text-left">Frecuencia</th><th className="px-2 py-3 text-left">Obs.</th><th className="px-2 py-3 no-print"></th></tr>
+                                </thead>
+                                <tbody>
+                                    {data.costs.map((cost) => (
+                                        <tr key={cost.id}>
+                                            <td className="p-1"><input type="text" className="input-standard" value={cost.name} onChange={e => updateCost(cost.id, 'name', e.target.value)} /></td>
+                                            <td className="p-1"><select className="input-standard" value={cost.type} onChange={e => updateCost(cost.id, 'type', e.target.value)}><option value="fixed">Fijo</option><option value="variable">Variable</option></select></td>
+                                            <td className="p-1"><input type="number" className="input-standard text-right" value={cost.value || ''} onChange={e => updateCost(cost.id, 'value', e.target.value)} /></td>
+                                            <td className="p-1"><select className="input-standard" value={cost.frequency} onChange={e => updateCost(cost.id, 'frequency', e.target.value)}><option value="Mensual">Mensual</option><option value="Por Unidad">Por Unidad</option><option value="Anual">Anual</option></select></td>
+                                            <td className="p-1"><input type="text" className="input-standard" value={cost.obs} onChange={e => updateCost(cost.id, 'obs', e.target.value)} /></td>
+                                            <td className="p-1 no-print text-center"><button onClick={() => removeCost(cost.id)} className="text-red-400"><Icons.Trash /></button></td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="bg-indigo-50 p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-[11px] uppercase font-bold tracking-wider">
+                            <div className="flex justify-between"><span>Total Costos Fijos:</span> <span className="text-indigo-700">${totalFixed.toLocaleString()}</span></div>
+                            <div className="flex justify-between"><span>Costo Var. Unitario Est.:</span> <span className="text-indigo-700">${unitVarCost.toLocaleString()}</span></div>
+                        </div>
+                    </section>
+
+                    <section className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                        <div className="bg-slate-50 p-4 border-b border-gray-200 text-xs font-bold uppercase text-slate-800">2. Calculadora de Precio Saludable</div>
+                        <div className="p-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
+                            <div className="space-y-4">
+                                <div><label className="text-[10px] font-bold text-slate-500 uppercase">Unidades / mes</label><input type="number" className="input-standard font-bold text-lg" value={data.pricing.estUnits} onChange={e => updateData({...data, pricing: {...data.pricing, estUnits: e.target.value}})} /></div>
+                                <div><label className="text-[10px] font-bold text-slate-500 uppercase">Margen %</label><input type="number" className="input-standard font-bold text-lg" value={data.pricing.targetMargin} onChange={e => updateData({...data, pricing: {...data.pricing, targetMargin: e.target.value}})} /></div>
+                                <div><label className="text-[10px] font-bold text-slate-500 uppercase">Precio Actual</label><input type="number" className="input-standard font-bold text-lg border-indigo-200" value={data.pricing.currentPrice} onChange={e => updateData({...data, pricing: {...data.pricing, currentPrice: e.target.value}})} /></div>
+                            </div>
+                            <div className="lg:col-span-2 flex flex-col justify-center items-center bg-indigo-900 text-white rounded-2xl p-8 relative">
+                                <span className="text-indigo-300 text-[10px] uppercase font-bold tracking-widest mb-2">Precio Saludable Recomendado</span>
+                                <div className="text-5xl font-black mb-4">${Math.round(minHealthyPrice).toLocaleString()}</div>
+                                {parseFloat(data.pricing.currentPrice) > 0 && (
+                                    <div className="text-center">
+                                        <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold mb-4 ${priceDiff >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'}`}>
+                                            {priceDiff < 0 ? `Precio bajo el mínimo saludable` : `Precio actual sobre el mínimo`}
+                                        </div>
+                                        <p className="text-xs text-indigo-300 leading-relaxed italic max-w-sm">
+                                            {priceDiff < 0 ? `Concepto: Tu precio actual no cubre el margen deseado. Riesgo de descapitalización.` : `Concepto: Tu precio protege tu rentabilidad y permite reinversión.`}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </section>
+
+                    <section className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+                        <div className="flex justify-between items-center mb-6">
+                            <h3 className="font-bold text-slate-800 uppercase text-xs">3. Punto de Equilibrio</h3>
+                            <div className="flex bg-gray-200 p-1 rounded-lg no-print">
+                                <button onClick={() => setBeMode('single')} className={`px-3 py-1 rounded-md text-[10px] font-black uppercase transition ${beMode === 'single' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500'}`}>Unitario</button>
+                                <button onClick={() => setBeMode('multi')} className={`px-3 py-1 rounded-md text-[10px] font-black transition uppercase ${beMode === 'multi' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500'}`}>Multiproducto</button>
+                            </div>
+                        </div>
+                        {beMode === 'single' ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+                                <div className="flex flex-col items-center justify-center p-8 bg-indigo-50 rounded-3xl border-2 border-indigo-100">
+                                    <p className="text-[10px] font-bold text-indigo-400 uppercase mb-2">Ventas para cubrir costos</p>
+                                    <div className="text-6xl font-black text-indigo-900">{breakEvenUnits}</div>
+                                    <p className="text-sm font-medium text-indigo-600 mt-2">unidades mensuales</p>
+                                </div>
+                                <div className="bg-indigo-900 text-white p-6 rounded-2xl flex items-center border-l-8 border-emerald-400">
+                                    <p className="text-xs italic"><strong>Concepto:</strong> Para ser sostenible, debes alcanzar {breakEvenUnits} ventas al mes. Menos implica pérdida operativa.</p>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="space-y-6">
+                                <table className="w-full text-xs">
+                                    <thead className="bg-slate-50 text-slate-500 font-bold uppercase"><tr><th className="p-3 text-left">Producto</th><th className="p-3 text-right">Precio</th><th className="p-3 text-right">Costo V.</th><th className="p-3 text-right">Mix %</th><th className="p-3"></th></tr></thead>
+                                    <tbody className="divide-y">
+                                        {data.products.map(p => (
+                                            <tr key={p.id}>
+                                                <td className="p-1"><input type="text" className="input-standard" value={p.name} onChange={e => updateProduct(p.id, 'name', e.target.value)} /></td>
+                                                <td className="p-1"><input type="number" className="input-standard text-right" value={p.price || ''} onChange={e => updateProduct(p.id, 'price', e.target.value)} /></td>
+                                                <td className="p-1"><input type="number" className="input-standard text-right" value={p.varCost || ''} onChange={e => updateProduct(p.id, 'varCost', e.target.value)} /></td>
+                                                <td className="p-1"><input type="number" className="input-standard text-right font-bold text-indigo-600" value={p.participation || ''} onChange={e => updateProduct(p.id, 'participation', e.target.value)} /></td>
+                                                <td className="p-1 text-center"><button onClick={() => removeProduct(p.id)} className="text-red-300"><Icons.Trash /></button></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                <button onClick={addProduct} className="text-[10px] font-black text-indigo-600 uppercase no-print">+ Agregar Producto</button>
+                                <div className="bg-slate-900 rounded-2xl p-6 text-white text-center">
+                                    <span className="text-indigo-400 text-[10px] font-bold uppercase tracking-widest">Punto de Equilibrio Multiproducto</span>
+                                    <div className="text-4xl font-black text-emerald-400 mt-2">{multiProductBEP.units} Unidades Totales</div>
+                                    <p className="text-xs opacity-60 mt-2 italic">Ingreso mínimo necesario: ${Math.round(multiProductBEP.revenue).toLocaleString()}</p>
+                                </div>
+                            </div>
+                        )}
+                    </section>
+                </div>
+            );
+        };
+
+        // --- COMPONENTE: Módulo de Mentoría Avanzada (Etapas 4-5) ---
+        const AdvancedMentoringModule = ({ data, updateData, currentStage, setMentoringAcuerdos }) => {
+            const [isAiLoading, setIsAiLoading] = useState(false);
+            const [aiStrategy, setAiStrategy] = useState("");
+
+            const metrics = useMemo(() => {
+                const totalCosts = data.advancedCosts.reduce((sum, c) => sum + (parseFloat(c.value) || 0), 0);
+                const totalIncome = data.incomeSources.reduce((sum, i) => sum + (parseFloat(i.price) * (parseFloat(i.volume) || 0)), 0);
+                const margin = totalIncome > 0 ? ((totalIncome - totalCosts) / totalIncome) * 100 : 0;
+                const costPressure = totalIncome > 0 ? (totalCosts / totalIncome) * 100 : 0;
+                return { totalCosts, totalIncome, margin, costPressure };
+            }, [data.advancedCosts, data.incomeSources]);
+
+            const productsWithAnalysis = data.incomeSources.map(i => {
+                const costPerUnit = i.volume > 0 ? (metrics.totalCosts / data.incomeSources.length) / i.volume : 0;
+                const marginAbs = i.price - costPerUnit;
+                const marginPerc = i.price > 0 ? (marginAbs / i.price) * 100 : 0;
+                let recommendation = "";
+                let group = "";
+                if (marginPerc > 30 && i.volume > 50) { group = "Alta Rent. / Alta Mov."; recommendation = "Priorizar y Escalar"; }
+                else if (marginPerc > 30) { group = "Alta Rent. / Baja Mov."; recommendation = "Mejorar Promoción"; }
+                else if (i.volume > 50) { group = "Baja Rent. / Alta Mov."; recommendation = "Revisar Precio/Costos"; }
+                else { group = "Baja Rent. / Baja Mov."; recommendation = "Retirar o Fusionar"; }
+                return { ...i, marginPerc, recommendation, group };
+            });
+
+            const incomeTypes = ["Venta directa", "Intermediación/comisión", "Cuota por uso", "freemium", "publicidad", "suscripción", "alquiler", "otro"];
+
+            const generateAdvancedStrategy = async () => {
+                setIsAiLoading(true);
+                const prompt = `Analiza un negocio en etapa ${currentStage.name} con margen del ${Math.round(metrics.margin)}% y presión de costos de ${Math.round(metrics.costPressure)}%. Da una estrategia breve.`;
+                try {
+                    const text = await callGemini(prompt, "Eres un consultor de negocios senior.");
+                    setAiStrategy(text);
+                } catch (e) {
+                    setAiStrategy("Error al conectar con la IA.");
+                } finally {
+                    setIsAiLoading(false);
+                }
+            };
+
+            const addAdvCost = () => updateData({...data, advancedCosts: [...data.advancedCosts, {id: Date.now(), name: '', type: 'fixed', value: 0, area: 'Operativa', category: 'Dudoso'}]});
+            const addIncome = () => updateData({...data, incomeSources: [...data.incomeSources, {id: Date.now(), name: '', type: 'Venta directa', price: 0, volume: 0}]});
+            const updateAdvCost = (id, field, val) => updateData({...data, advancedCosts: data.advancedCosts.map(c => c.id === id ? {...c, [field]: val} : c)});
+            const updateIncome = (id, field, val) => updateData({...data, incomeSources: data.incomeSources.map(i => i.id === id ? {...i, [field]: val} : i)});
+
+            return (
+                <div className="space-y-10 animate-in fade-in duration-500">
+                    <div className="diagnostic-box p-6 rounded-2xl shadow-sm flex flex-col md:flex-row gap-6 items-start bg-white ai-glow">
+                        <Icons.Target />
+                        <div className="flex-1">
+                            <h4 className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mb-1">Estrategia Inteligente ✨</h4>
+                            <p className="text-indigo-900 text-sm font-semibold mb-4">{currentStage.reto}</p>
+                            {aiStrategy ? <div className="bg-indigo-50 p-4 rounded-xl text-sm italic">{aiStrategy}</div> : <button onClick={generateAdvancedStrategy} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-xs font-bold uppercase">{isAiLoading ? "Analizando..." : "Generar Estrategia ✨"}</button>}
+                        </div>
+                    </div>
+
+                    <section className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                        <div className="bg-slate-50 p-4 border-b flex justify-between items-center font-bold text-xs uppercase text-slate-800">
+                            1. Estructura de Costos del Negocio
+                            <button onClick={addAdvCost} className="bg-indigo-600 text-white px-3 py-1 rounded text-[10px] no-print uppercase">+ Agregar</button>
+                        </div>
+                        <div className="p-4 overflow-x-auto">
+                            <table className="w-full text-xs">
+                                <thead className="text-slate-400 uppercase font-bold text-[10px]"><tr><th>Nombre</th><th>Tipo</th><th>Área</th><th>Valor ($)</th><th>Impacto</th><th></th></tr></thead>
+                                <tbody>
+                                    {data.advancedCosts.map(c => (
+                                        <tr key={c.id}>
+                                            <td className="p-1"><input type="text" className="input-standard" value={c.name} onChange={e => updateAdvCost(c.id, 'name', e.target.value)} /></td>
+                                            <td className="p-1"><select className="input-standard" value={c.type} onChange={e => updateAdvCost(c.id, 'type', e.target.value)}><option value="fixed">Fijo</option><option value="variable">Variable</option></select></td>
+                                            <td className="p-1"><select className="input-standard" value={c.area} onChange={e => updateAdvCost(c.id, 'area', e.target.value)}><option>Operativa</option><option>Ventas</option><option>Administrativa</option><option>Financiera</option></select></td>
+                                            <td className="p-1"><input type="number" className="input-standard text-right" value={c.value || ''} onChange={e => updateAdvCost(c.id, 'value', e.target.value)} /></td>
+                                            <td className="p-1"><select className="input-standard font-bold" value={c.category} onChange={e => updateAdvCost(c.id, 'category', e.target.value)}><option>Imprime valor</option><option>Oportunidad de mejora</option><option>Dudoso</option></select></td>
+                                            <td className="p-1 text-center"><button onClick={() => updateData({...data, advancedCosts: data.advancedCosts.filter(x => x.id !== c.id)})} className="text-red-300"><Icons.Trash /></button></td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                        <div className="bg-slate-50 p-4 border-b flex justify-between items-center font-bold text-xs uppercase text-slate-800">
+                            2. Estructura de Flujo de Ingresos
+                            <button onClick={addIncome} className="bg-indigo-600 text-white px-3 py-1 rounded text-[10px] no-print uppercase">+ Agregar</button>
+                        </div>
+                        <div className="p-4 overflow-x-auto">
+                            <table className="w-full text-xs">
+                                <thead className="text-slate-400 uppercase font-bold text-[10px]"><tr><th>Fuente</th><th>Tipo</th><th>Precio ($)</th><th>Volumen</th><th>Total ($)</th><th></th></tr></thead>
+                                <tbody>
+                                    {data.incomeSources.map(i => (
+                                        <tr key={i.id}>
+                                            <td className="p-1"><input type="text" className="input-standard" value={i.name} onChange={e => updateIncome(i.id, 'name', e.target.value)} /></td>
+                                            <td className="p-1"><select className="input-standard" value={i.type} onChange={e => updateIncome(i.id, 'type', e.target.value)}>{incomeTypes.map(t => <option key={t} value={t}>{t}</option>)}</select></td>
+                                            <td className="p-1"><input type="number" className="input-standard text-right" value={i.price || ''} onChange={e => updateIncome(i.id, 'price', e.target.value)} /></td>
+                                            <td className="p-1"><input type="number" className="input-standard text-right" value={i.volume || ''} onChange={e => updateIncome(i.id, 'volume', e.target.value)} /></td>
+                                            <td className="p-1 text-right font-bold">${(i.price * i.volume).toLocaleString()}</td>
+                                            <td className="p-1 text-center"><button onClick={() => updateData({...data, incomeSources: data.incomeSources.filter(x => x.id !== i.id)})} className="text-red-300"><Icons.Trash /></button></td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section className="bg-white p-8 rounded-3xl border shadow-xl flex flex-col items-center">
+                        <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-6">3. Análisis de Viabilidad Financiera</h3>
+                        <div className="w-full max-w-2xl mb-10">
+                            <div className="flex justify-between text-[10px] font-black text-slate-500 uppercase mb-2">
+                                <span className={metrics.costPressure <= 50 ? 'text-emerald-600' : 'text-slate-400'}>Saludable (0-50%)</span>
+                                <span className={metrics.costPressure > 50 && metrics.costPressure <= 80 ? 'text-amber-600' : 'text-slate-400'}>Ajustado</span>
+                                <span className={metrics.costPressure > 80 ? 'text-red-600' : 'text-slate-400'}>Crítico (80%+)</span>
+                            </div>
+                            <div className="h-4 w-full bg-slate-100 rounded-full relative overflow-visible border">
+                                <div className="absolute inset-0 thermometer-gradient opacity-30 rounded-full"></div>
+                                <div className="absolute top-0 h-8 w-1.5 bg-slate-900 -mt-2 transition-all duration-1000 shadow-xl" style={{ left: `${Math.min(Math.max(metrics.costPressure, 0), 100)}%` }}>
+                                    <div className="bg-slate-900 text-white text-[10px] font-black px-2 py-1 rounded-md absolute -top-8 -left-10 whitespace-nowrap shadow-md uppercase">Absorción: {Math.round(metrics.costPressure)}%</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6">
+                            <div className="text-center md:text-left flex-1">
+                                <h4 className="text-[10px] font-black text-slate-400 uppercase mb-1">Diagnóstico Operativo</h4>
+                                <p className="text-sm text-slate-700 leading-relaxed">Eficiencia del <strong>{Math.round(metrics.margin)}%</strong>. Los costos absorben el <strong>{Math.round(metrics.costPressure)}%</strong> de ingresos. Estructura <span className={`font-black ${metrics.costPressure > 80 ? 'text-red-600' : metrics.costPressure > 50 ? 'text-amber-600' : 'text-emerald-600'}`}>{metrics.costPressure > 80 ? 'CRÍTICA' : metrics.costPressure > 50 ? 'AJUSTADA' : 'ALTAMENTE SALUDABLE'}</span>.</p>
+                            </div>
+                            <div className="text-center md:text-right flex-1 border-l-0 md:border-l border-slate-200 pl-0 md:pl-6">
+                                <h4 className="text-[10px] font-black text-slate-400 uppercase mb-1">Concepto de Viabilidad</h4>
+                                <p className="text-sm font-semibold text-indigo-700">{metrics.costPressure < 50 ? "Baja absorción. Excelente capacidad de escala." : metrics.costPressure < 80 ? "Presión moderada. Optimiza gastos de apoyo." : "Riesgo alto de insolvencia. Cirugía en estructura requerida."}</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section className="bg-white rounded-3xl shadow-sm border overflow-hidden">
+                        <div className="bg-slate-900 p-4 text-white font-bold uppercase text-[10px] tracking-widest text-center">4. Matriz de Priorización de Productos</div>
+                        <div className="p-4 overflow-x-auto">
+                            <table className="w-full text-[11px]">
+                                <thead className="bg-slate-50 text-slate-400 font-bold uppercase"><tr><th className="p-3 text-left">Producto</th><th className="p-3 text-right">Margen %</th><th className="p-3 text-center">Clasificación</th><th className="p-3 text-left">Acción</th></tr></thead>
+                                <tbody>
+                                    {productsWithAnalysis.map(p => (
+                                        <tr key={p.id}>
+                                            <td className="p-3 font-black text-slate-700 uppercase">{p.name}</td>
+                                            <td className="p-3 text-right font-black text-indigo-600">{Math.round(p.marginPerc)}%</td>
+                                            <td className="p-3 text-center"><span className="px-2 py-1 bg-slate-100 rounded-full font-bold text-slate-600">{p.group}</span></td>
+                                            <td className="p-3 font-medium text-slate-500 italic">{p.recommendation}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [selectedId, setSelectedId] = useState(1);
+            const [businessName, setBusinessName] = useState("");
+            const [acuerdos, setAcuerdos] = useState("");
+            const [data, setData] = useState({
+                costs: [{ id: 1, name: 'Arriendo', type: 'fixed', value: 800000, frequency: 'Mensual', obs: '' }],
+                pricing: { estUnits: 100, targetMargin: 35, currentPrice: 15000 },
+                products: [{ id: 1, name: 'Prod A', price: 15000, varCost: 8000, participation: 100 }],
+                advancedCosts: [{ id: 1, name: 'Sueldos', type: 'fixed', value: 1200000, area: 'Operativa', category: 'Imprime valor' }],
+                incomeSources: [{ id: 1, name: 'Fuente 1', type: 'Venta directa', price: 250000, volume: 40 }]
+            });
+
+            return (
+                <div className="max-w-6xl mx-auto p-4 md:p-10">
+                    <header className="flex flex-col md:flex-row justify-between items-center mb-10 gap-6 no-print">
+                        <h1 className="text-2xl font-black text-slate-900 uppercase">Mentoría <span className="text-indigo-600">Financiera ✨</span></h1>
+                        <button onClick={() => window.print()} className="bg-indigo-600 text-white px-6 py-2 rounded-xl font-bold text-sm shadow-xl shadow-indigo-200">Generar PDF</button>
+                    </header>
+                    <nav className="flex border-b mb-8 overflow-x-auto no-print scrollbar-hide">
+                        {STAGES.map(s => (<button key={s.id} onClick={() => setSelectedId(s.id)} className={`px-6 py-3 text-[10px] font-black uppercase tracking-widest transition-all ${selectedId === s.id ? 'tab-active' : 'text-slate-400'}`}>{s.name}</button>))}
+                    </nav>
+                    <main id="report-area">
+                        <div className="bg-white p-8 rounded-3xl shadow-sm border mb-8 flex justify-between items-center relative overflow-hidden">
+                            <div className="absolute top-0 left-0 w-2 h-full bg-indigo-600"></div>
+                            <input type="text" placeholder="NOMBRE DEL PROYECTO" className="text-3xl font-black border-0 p-0 focus:ring-0 uppercase w-full bg-transparent" value={businessName} onChange={e => setBusinessName(e.target.value)} />
+                        </div>
+                        {selectedId <= 3 ? <BasicMentoringModule data={data} updateData={setData} currentStage={STAGES.find(s => s.id === selectedId)} /> : <AdvancedMentoringModule data={data} updateData={setData} currentStage={STAGES.find(s => s.id === selectedId)} setMentoringAcuerdos={setAcuerdos} />}
+                        <section className="mt-10 bg-white p-8 rounded-3xl border no-print ai-glow">
+                            <h3 className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-4">Plan de Acción / Compromisos</h3>
+                            <textarea className="w-full p-4 bg-slate-50 border rounded-2xl text-sm italic min-h-[150px]" value={acuerdos} onChange={(e) => setAcuerdos(e.target.value)} placeholder="Escribe aquí los acuerdos de la sesión..."></textarea>
+                        </section>
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
